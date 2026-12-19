@@ -305,3 +305,79 @@ class TestStoreRpc:
         client.schema.assert_called_once_with("app")
         client.schema.return_value.rpc.assert_called_once_with("match_recipes", {"p_text": "pasta"})
         rpc_query.range.assert_called_once_with(500, 999)
+
+
+class TestGetHouseholdByUser:
+    async def test_uses_single_joined_query_and_caches_result(self, repo):
+        household_row = {"id": FAKE_HOUSEHOLD_ID, "name": "Home", "invite_code": "abc123"}
+        store = MagicMock()
+        store.find_one = AsyncMock(
+            return_value={
+                "role": "owner",
+                "household_id": FAKE_HOUSEHOLD_ID,
+                "households": household_row,
+            }
+        )
+        repo.store = MagicMock(return_value=store)
+
+        first = await repo.get_household_by_user(FAKE_USER_ID)
+        second = await repo.get_household_by_user(FAKE_USER_ID)
+
+        expected = {**household_row, "role": "owner"}
+        assert first == expected
+        assert second == expected
+        assert first is not second
+        repo.store.assert_called_once_with("household_members")
+        store.find_one.assert_awaited_once()
+        criteria = store.find_one.await_args.args[0]
+        assert criteria._select == "role, household_id, households(*)"
+
+    async def test_falls_back_to_households_lookup_when_not_embedded(self, repo):
+        members_store = MagicMock()
+        members_store.find_one = AsyncMock(
+            return_value={"role": "member", "household_id": FAKE_HOUSEHOLD_ID}
+        )
+        households_store = MagicMock()
+        households_store.get_by_id = AsyncMock(
+            return_value={"id": FAKE_HOUSEHOLD_ID, "name": "Home", "invite_code": "abc123"}
+        )
+        repo.store = MagicMock(side_effect=[members_store, households_store])
+
+        result = await repo.get_household_by_user(FAKE_USER_ID)
+
+        assert result == {
+            "id": FAKE_HOUSEHOLD_ID,
+            "name": "Home",
+            "invite_code": "abc123",
+            "role": "member",
+        }
+        households_store.get_by_id.assert_awaited_once_with(FAKE_HOUSEHOLD_ID)
+
+    async def test_returns_none_without_caching_when_not_a_member(self, repo):
+        store = MagicMock()
+        store.find_one = AsyncMock(side_effect=[None, {"role": "owner", "households": {"id": FAKE_HOUSEHOLD_ID}}])
+        repo.store = MagicMock(return_value=store)
+
+        assert await repo.get_household_by_user(FAKE_USER_ID) is None
+        assert await repo.get_household_by_user(FAKE_USER_ID) == {"id": FAKE_HOUSEHOLD_ID, "role": "owner"}
+        assert store.find_one.await_count == 2
+
+    async def test_invalidates_cache_on_membership_or_household_mutations(self, repo):
+        members_store = MagicMock()
+        members_store.find_one = AsyncMock(
+            return_value={"role": "owner", "households": {"id": FAKE_HOUSEHOLD_ID, "name": "Home"}}
+        )
+        members_store.delete_where = AsyncMock(return_value=[{"id": "m-1"}])
+        households_store = MagicMock()
+        households_store.delete_where = AsyncMock(return_value=[{"id": FAKE_HOUSEHOLD_ID}])
+        repo.store = MagicMock(
+            side_effect=lambda name: members_store if name == "household_members" else households_store
+        )
+
+        await repo.get_household_by_user(FAKE_USER_ID)
+        await repo.remove_user_from_household(FAKE_USER_ID, FAKE_HOUSEHOLD_ID)
+        await repo.get_household_by_user(FAKE_USER_ID)
+        await repo.delete_household_by_owner(FAKE_HOUSEHOLD_ID, FAKE_USER_ID)
+        await repo.get_household_by_user(FAKE_USER_ID)
+
+        assert members_store.find_one.await_count == 3

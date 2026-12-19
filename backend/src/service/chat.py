@@ -118,11 +118,11 @@ class ChatService:
         def is_assistant(msg) -> bool:
             return getattr(msg, "type", "") == "ai" or getattr(msg, "role", "") == "assistant"
 
-        latest_user = next((msg for msg in reversed(messages) if is_human(msg)), None)
-        if latest_user is None:
+        latest_user_index = next((i for i in range(len(messages) - 1, -1, -1) if is_human(messages[i])), None)
+        if latest_user_index is None:
             return ""
 
-        after_user = messages[messages.index(latest_user) + 1 :]
+        after_user = messages[latest_user_index + 1 :]
         assistant_msg = next((msg for msg in reversed(after_user) if is_assistant(msg)), None)
 
         return ChatService._extract_chunk_text(assistant_msg) if assistant_msg else ""

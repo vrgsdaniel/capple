@@ -28,6 +28,7 @@ def planning_agent_node(state: ChatState, runtime: Runtime[GraphContext]) -> dic
     )
 
     system_prompt = state.system_prompt or "You are a helpful assistant"
+
     agent = create_agent(
         model=state.chatbot.llm,
         tools=[

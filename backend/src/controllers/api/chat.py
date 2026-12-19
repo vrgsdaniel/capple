@@ -16,9 +16,13 @@ from src.utils.logger import logger as log
 router = APIRouter(tags=["chat"])
 
 
-def get_chatbot() -> Chatbot:
-    """Provide the chatbot instance for the chat service."""
-    return ChatbotFactory.create_chatbot(get_llm_settings().provider)
+def get_chatbot(request: Request) -> Chatbot:
+    """Provide the shared chatbot instance from app state, creating it on first use if absent."""
+    chatbot = getattr(request.app.state, "chatbot", None)
+    if chatbot is None:
+        chatbot = ChatbotFactory.create_chatbot(get_llm_settings().provider)
+        request.app.state.chatbot = chatbot
+    return chatbot
 
 
 def get_chat_graph(request: Request):

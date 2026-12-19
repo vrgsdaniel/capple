@@ -180,6 +180,13 @@ class TestAddFromRecipe:
 
         assert len(results) == 2
 
+    async def test_raises_when_merge_target_disappears(self, service, mock_db):
+        mock_db.find_active_grocery_item.return_value = dict(FAKE_ITEM)
+        mock_db.update_grocery_item.return_value = None
+
+        with pytest.raises(NotFoundException):
+            await service.add_from_recipe(FAKE_USER_ID, FAKE_RECIPE_ID, [{"name": "Milk", "qty": "1 L"}])
+
 
 class TestMarkBought:
     async def test_marks_item_as_bought(self, service, mock_db):

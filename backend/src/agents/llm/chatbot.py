@@ -16,6 +16,10 @@ class Chatbot:
     def stream(self, messages):
         return self.llm.stream(messages)
 
+    async def astream(self, messages):
+        async for chunk in self.llm.astream(messages):
+            yield chunk
+
 
 class OpenAIChatbot(Chatbot):
     def _build_llm(self) -> BaseChatModel:
