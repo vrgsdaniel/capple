@@ -1,6 +1,4 @@
 import re
-import time
-from weakref import WeakKeyDictionary
 
 from fastapi import Request
 from supabase import AsyncClient
@@ -9,24 +7,6 @@ from src.repository.criteria import Criteria
 from src.repository.store import Store
 from src.utils.general import timestamp
 from src.utils.logger import logger as log
-
-_HOUSEHOLD_CACHE_TTL_SECONDS = 60.0
-_HOUSEHOLD_CACHE_MAX_SIZE = 2048
-
-# Scoped per Supabase client so the shared app client caches household lookups
-# while isolated test clients never leak cached entries across tests.
-_HOUSEHOLD_CACHE: WeakKeyDictionary[object, dict[str, tuple[dict, float]]] = WeakKeyDictionary()
-
-
-def _get_household_cache(client: object) -> dict[str, tuple[dict, float]] | None:
-    try:
-        cache = _HOUSEHOLD_CACHE.get(client)
-        if cache is None:
-            cache = {}
-            _HOUSEHOLD_CACHE[client] = cache
-        return cache
-    except TypeError:
-        return None
 
 
 class Repository:
@@ -78,30 +58,7 @@ class Repository:
     async def get_household_by_code(self, invite_code: str) -> dict | None:
         return await self.store("households").find_one(Criteria().eq("invite_code", invite_code))
 
-    def _invalidate_user_household_cache(self, user_id: str) -> None:
-        cache = _get_household_cache(self.client)
-        if cache is not None:
-            cache.pop(user_id, None)
-
-    def _invalidate_household_cache_by_id(self, household_id: str) -> None:
-        cache = _get_household_cache(self.client)
-        if cache is None:
-            return
-        stale_users = [uid for uid, (entry, _) in cache.items() if entry.get("id") == household_id]
-        for uid in stale_users:
-            cache.pop(uid, None)
-
     async def get_household_by_user(self, user_id: str) -> dict | None:
-        cache = _get_household_cache(self.client)
-        now = time.monotonic()
-        if cache is not None:
-            cached = cache.get(user_id)
-            if cached is not None:
-                entry, expires_at = cached
-                if now < expires_at:
-                    return dict(entry)
-                cache.pop(user_id, None)
-
         membership = await self.store("household_members").find_one(
             Criteria().eq("user_id", user_id).select("role, household_id, households(*)")
         )
@@ -119,19 +76,9 @@ class Repository:
             if not household:
                 return None
 
-        result = {**household, "role": membership["role"]}
-        if cache is not None:
-            if len(cache) >= _HOUSEHOLD_CACHE_MAX_SIZE:
-                expired = [uid for uid, (_, exp) in cache.items() if exp <= now]
-                for uid in expired:
-                    cache.pop(uid, None)
-                if len(cache) >= _HOUSEHOLD_CACHE_MAX_SIZE:
-                    cache.pop(next(iter(cache)), None)
-            cache[user_id] = (dict(result), time.monotonic() + _HOUSEHOLD_CACHE_TTL_SECONDS)
-        return result
+        return {**household, "role": membership["role"]}
 
     async def add_member_to_household(self, household_id: str, user_id: str, role: str = "member") -> dict:
-        self._invalidate_user_household_cache(user_id)
         return await self.store("household_members").insert(
             {"household_id": household_id, "user_id": user_id, "role": role}
         )
@@ -145,7 +92,6 @@ class Repository:
         )
 
     async def remove_user_from_household(self, user_id: str, household_id: str) -> bool:
-        self._invalidate_user_household_cache(user_id)
         result = await self.store("household_members").delete_where(
             Criteria().eq("user_id", user_id).eq("household_id", household_id)
         )
@@ -153,14 +99,12 @@ class Repository:
 
     async def delete_household_by_owner(self, household_id: str, user_id: str) -> bool:
         """Delete a household only if user_id matches created_by. Returns True if deleted."""
-        self._invalidate_household_cache_by_id(household_id)
         result = await self.store("households").delete_where(
             Criteria().eq("id", household_id).eq("created_by", user_id)
         )
         return len(result) > 0
 
     async def delete_user_account(self, user_id: str) -> None:
-        self._invalidate_user_household_cache(user_id)
         # Intentional: auth admin has no store/Criteria equivalent; direct client call is required.
         await self.client.auth.admin.delete_user(user_id)
 

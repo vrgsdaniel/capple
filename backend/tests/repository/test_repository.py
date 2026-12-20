@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -308,7 +309,7 @@ class TestStoreRpc:
 
 
 class TestGetHouseholdByUser:
-    async def test_uses_single_joined_query_and_caches_result(self, repo):
+    async def test_uses_single_joined_query(self, repo):
         household_row = {"id": FAKE_HOUSEHOLD_ID, "name": "Home", "invite_code": "abc123"}
         store = MagicMock()
         store.find_one = AsyncMock(
@@ -320,13 +321,9 @@ class TestGetHouseholdByUser:
         )
         repo.store = MagicMock(return_value=store)
 
-        first = await repo.get_household_by_user(FAKE_USER_ID)
-        second = await repo.get_household_by_user(FAKE_USER_ID)
+        result = await repo.get_household_by_user(FAKE_USER_ID)
 
-        expected = {**household_row, "role": "owner"}
-        assert first == expected
-        assert second == expected
-        assert first is not second
+        assert result == {**household_row, "role": "owner"}
         repo.store.assert_called_once_with("household_members")
         store.find_one.assert_awaited_once()
         criteria = store.find_one.await_args.args[0]
@@ -362,22 +359,39 @@ class TestGetHouseholdByUser:
         assert await repo.get_household_by_user(FAKE_USER_ID) == {"id": FAKE_HOUSEHOLD_ID, "role": "owner"}
         assert store.find_one.await_count == 2
 
-    async def test_invalidates_cache_on_membership_or_household_mutations(self, repo):
-        members_store = MagicMock()
-        members_store.find_one = AsyncMock(
-            return_value={"role": "owner", "households": {"id": FAKE_HOUSEHOLD_ID, "name": "Home"}}
-        )
-        members_store.delete_where = AsyncMock(return_value=[{"id": "m-1"}])
-        households_store = MagicMock()
-        households_store.delete_where = AsyncMock(return_value=[{"id": FAKE_HOUSEHOLD_ID}])
-        repo.store = MagicMock(
-            side_effect=lambda name: members_store if name == "household_members" else households_store
-        )
+    async def test_membership_removal_is_seen_by_another_repository(self, repo):
+        store = MagicMock()
+        store.find_one = AsyncMock(side_effect=[
+            {"role": "member", "households": {"id": FAKE_HOUSEHOLD_ID}},
+            None,
+        ])
+        store.delete_where = AsyncMock(return_value=[{"id": "m-1"}])
+        repo.store = MagicMock(return_value=store)
+        other_repo = Repository(repo.client)
+        other_repo.store = MagicMock(return_value=store)
 
-        await repo.get_household_by_user(FAKE_USER_ID)
-        await repo.remove_user_from_household(FAKE_USER_ID, FAKE_HOUSEHOLD_ID)
-        await repo.get_household_by_user(FAKE_USER_ID)
-        await repo.delete_household_by_owner(FAKE_HOUSEHOLD_ID, FAKE_USER_ID)
-        await repo.get_household_by_user(FAKE_USER_ID)
+        assert await repo.get_household_by_user(FAKE_USER_ID) is not None
+        assert await other_repo.remove_user_from_household(FAKE_USER_ID, FAKE_HOUSEHOLD_ID)
+        assert await repo.get_household_by_user(FAKE_USER_ID) is None
 
-        assert members_store.find_one.await_count == 3
+    async def test_inflight_old_lookup_does_not_restore_removed_membership(self, repo):
+        started = asyncio.Event()
+        release = asyncio.Event()
+        store = MagicMock()
+
+        async def lookup(_criteria):
+            if not started.is_set():
+                started.set()
+                await release.wait()
+                return {"role": "member", "households": {"id": FAKE_HOUSEHOLD_ID}}
+            return None
+
+        store.find_one = AsyncMock(side_effect=lookup)
+        store.delete_where = AsyncMock(return_value=[{"id": "m-1"}])
+        repo.store = MagicMock(return_value=store)
+        pending = asyncio.create_task(repo.get_household_by_user(FAKE_USER_ID))
+        await started.wait()
+        assert await repo.remove_user_from_household(FAKE_USER_ID, FAKE_HOUSEHOLD_ID)
+        release.set()
+        assert await pending is not None
+        assert await repo.get_household_by_user(FAKE_USER_ID) is None
