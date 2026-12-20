@@ -1,5 +1,37 @@
 MIGRATIONS_DIR := infra/supabase/migrations
 
+# Install user-local tooling and project dependencies.
+.PHONY: setup
+setup:
+	@set -e; \
+	command -v curl >/dev/null || { echo "Install curl before running make setup." >&2; exit 1; }; \
+	export PATH="$$HOME/.local/bin:$$PATH"; \
+	if ! command -v uv >/dev/null; then \
+		installer=$$(mktemp); \
+		trap 'rm -f "$$installer"' EXIT; \
+		curl -LsSf https://astral.sh/uv/install.sh -o "$$installer"; \
+		sh "$$installer"; \
+		rm -f "$$installer"; trap - EXIT; \
+	fi; \
+	if ! command -v node >/dev/null || ! command -v npm >/dev/null || [ "$$(node -p 'Number(process.versions.node.split(".")[0])')" -lt 22 ]; then \
+		export NVM_DIR="$${NVM_DIR:-$$HOME/.nvm}"; \
+		if [ ! -s "$$NVM_DIR/nvm.sh" ]; then \
+			command -v git >/dev/null || { echo "Install git before running make setup." >&2; exit 1; }; \
+			installer=$$(mktemp); \
+			trap 'rm -f "$$installer"' EXIT; \
+			curl -LsSf https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh -o "$$installer"; \
+			bash "$$installer"; \
+			rm -f "$$installer"; trap - EXIT; \
+		fi; \
+		. "$$NVM_DIR/nvm.sh"; \
+		nvm install 22; \
+		nvm alias default 22; \
+	fi; \
+	command -v npm >/dev/null || { echo "npm is missing from the Node.js installation; reinstall Node.js with nvm." >&2; exit 1; }; \
+	(cd backend && uv sync --frozen --group test); \
+	(cd frontend && npm ci); \
+	echo "Setup complete. Open a new shell to load newly installed tools."
+
 # Usage: make migration name=add_users_table
 .PHONY: migration
 migration:
@@ -17,7 +49,7 @@ be-dev:
 # Run: make fe-dev [port=3000]
 .PHONY: fe-dev
 fe-dev:
-	cd frontend && pnpm run dev $(if $(port),-- --port $(port),)
+	cd frontend && npm run dev $(if $(port),-- --port $(port),)
 
 # Run: make docker-build  (runs test stage, fails if lint/tests fail)
 .PHONY: docker-build

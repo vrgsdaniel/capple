@@ -48,7 +48,7 @@ Backend:
 
 Tooling:
 
-- pnpm (frontend)
+- npm (frontend)
 - uv (backend)
 - Supabase CLI (migrations)
 - Docker Compose (backend container run)
@@ -82,11 +82,13 @@ capple/
 
 ### 1. Prerequisites
 
-- Node.js 22+
-- pnpm
-- Python 3.13+
-- uv
-- Supabase CLI
+- macOS or Linux, with `make`, `curl`, `git`, and `bash`
+- Supabase CLI for database migrations (installed separately)
+
+Run `make setup` to install uv and Node.js 22 with npm if needed, provision
+Python through uv, and install the backend and frontend dependencies. Node is
+installed with nvm when Node.js 22+ or npm is missing. Open a new shell
+afterwards so newly installed tools are available.
 
 ### 2. Environment
 
@@ -106,10 +108,8 @@ VITE_SUPABASE_ANON_KEY=<anon-key>
 
 ### 3. Install Dependencies
 
-```bash
-cd frontend && pnpm install
-cd ../backend && uv sync
-```
+Dependencies are installed by `make setup` in step 1. Re-run it when needed;
+it uses the committed dependency lockfiles.
 
 ### 4. Run Locally
 
@@ -172,7 +172,7 @@ make lint
 Frontend lint:
 
 ```bash
-cd frontend && pnpm run lint
+cd frontend && npm run lint
 ```
 
 ## Roadmap (Future Plans)
