@@ -2,7 +2,7 @@ import { StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
-import { useHousehold } from '@/hooks/useHousehold'
+import { HouseholdRoute } from '@/components/common/HouseholdRoute'
 import { AuthProvider } from '@/providers/AuthProvider'
 import { HouseholdProvider } from '@/providers/HouseholdProvider'
 import { ThemeProvider } from '@/providers/ThemeProvider'
@@ -19,24 +19,17 @@ const AccountPage = lazy(() => import('@/pages/AccountPage'))
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
-  if (loading) return null
+  if (loading) return <p role="status" className="p-6">Loading…</p>
   if (!user) return <Navigate to="/login" replace />
-  return <>{children}</>
-}
-
-function HouseholdRoute({ children }: { children: React.ReactNode }) {
-  const { household, loading } = useHousehold()
-  if (loading) return null
-  if (!household) return <Navigate to="/onboarding" replace />
   return <>{children}</>
 }
 
 function AppRoutes() {
   const { user, loading } = useAuth()
-  if (loading) return null
+  if (loading) return <p role="status" className="p-6">Loading…</p>
 
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<p role="status" className="p-6">Loading…</p>}>
       <Routes>
         <Route
           path="/login"
@@ -64,7 +57,9 @@ function AppRoutes() {
           path="/household"
           element={
             <ProtectedRoute>
-              <HouseholdPage />
+              <HouseholdRoute requireHousehold={false}>
+                <HouseholdPage />
+              </HouseholdRoute>
             </ProtectedRoute>
           }
         />
