@@ -55,6 +55,7 @@ describe('CalendarTab', () => {
 
     expect(screen.getByText('Month')).toBeInTheDocument()
     expect(screen.getByText('Agenda')).toBeInTheDocument()
+    expect(screen.getByText('Mon').parentElement?.textContent).toBe('MonTueWedThuFriSatSun')
 
     fireEvent.click(screen.getByText('Agenda'))
     expect(screen.getByText('Nothing coming up')).toBeInTheDocument()

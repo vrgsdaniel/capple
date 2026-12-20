@@ -40,10 +40,10 @@ export interface MonthGridDay {
   inCurrentMonth: boolean
 }
 
-/** 42-cell grid (6 weeks, Sunday-first) covering the given month plus lead/trail days. */
+/** 42-cell grid (6 weeks, Monday-first) covering the given month plus lead/trail days. */
 export function getMonthGridDays(year: number, month: number): MonthGridDay[] {
   const firstOfMonth = new Date(year, month - 1, 1)
-  const startWeekday = firstOfMonth.getDay()
+  const startWeekday = (firstOfMonth.getDay() + 6) % 7
   const daysInMonth = new Date(year, month, 0).getDate()
   const { year: prevYear, month: prevMonth } = addMonths(year, month, -1)
   const daysInPrevMonth = new Date(prevYear, prevMonth, 0).getDate()
