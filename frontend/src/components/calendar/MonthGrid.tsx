@@ -1,7 +1,7 @@
 import { getMonthGridDays, todayISODate } from '@/lib/calendarDate'
 import type { DayItems } from './calendarGrouping'
 
-const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const MAX_TITLES_PER_DAY = 3
 
 interface Props {
