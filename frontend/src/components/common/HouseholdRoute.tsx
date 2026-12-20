@@ -3,7 +3,7 @@ import { AppShell } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/button'
 import { useHousehold } from '@/hooks/useHousehold'
 
-export function HouseholdRoute({ children }: { children: React.ReactNode }) {
+export function HouseholdRoute({ children, requireHousehold = true }: { children: React.ReactNode; requireHousehold?: boolean }) {
   const { household, loading, error, refetch } = useHousehold()
 
   if (loading || error) {
@@ -23,6 +23,6 @@ export function HouseholdRoute({ children }: { children: React.ReactNode }) {
     )
   }
 
-  if (!household) return <Navigate to="/onboarding" replace />
+  if (requireHousehold && !household) return <Navigate to="/onboarding" replace />
   return <>{children}</>
 }

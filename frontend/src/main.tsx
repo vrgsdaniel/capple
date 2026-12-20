@@ -57,7 +57,9 @@ function AppRoutes() {
           path="/household"
           element={
             <ProtectedRoute>
-              <HouseholdPage />
+              <HouseholdRoute requireHousehold={false}>
+                <HouseholdPage />
+              </HouseholdRoute>
             </ProtectedRoute>
           }
         />

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import axios from 'axios'
 import api from '@/lib/api'
 import { HouseholdContext, HouseholdConflictError, type Household } from '@/hooks/useHousehold'
@@ -7,35 +7,39 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
   const [household, setHousehold] = useState<Household | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
+  const requestId = useRef(0)
 
   useEffect(() => {
+    const id = ++requestId.current
     let cancelled = false
     api.get('/api/households/me')
-      .then(res => { if (!cancelled) setHousehold(res.data) })
+      .then(res => { if (!cancelled && id === requestId.current) setHousehold(res.data) })
       .catch((err: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && id === requestId.current) {
           if (axios.isAxiosError(err) && err.response?.status === 404) setHousehold(null)
           else setError(true)
         }
       })
-      .finally(() => { if (!cancelled) setLoading(false) })
+      .finally(() => { if (!cancelled && id === requestId.current) setLoading(false) })
     return () => { cancelled = true }
   }, [])
 
   const fetchHousehold = async () => {
+    const id = ++requestId.current
     setLoading(true)
     setError(false)
     try {
       const res = await api.get('/api/households/me')
-      setHousehold(res.data)
+      if (id === requestId.current) setHousehold(res.data)
     } catch (err: unknown) {
+      if (id !== requestId.current) return
       if (axios.isAxiosError(err) && err.response?.status === 404) {
         setHousehold(null)
       } else {
         setError(true)
       }
     } finally {
-      setLoading(false)
+      if (id === requestId.current) setLoading(false)
     }
   }
 
@@ -65,11 +69,17 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
 
   const leaveHousehold = async () => {
     await api.delete('/api/households/me/leave')
+    requestId.current++
+    setLoading(false)
+    setError(false)
     setHousehold(null)
   }
 
   const deleteHousehold = async () => {
     await api.delete('/api/households/me')
+    requestId.current++
+    setLoading(false)
+    setError(false)
     setHousehold(null)
   }
 

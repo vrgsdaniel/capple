@@ -14,7 +14,7 @@ export default function Onboarding() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
-  const { household, createHousehold, joinHousehold } = useHousehold()
+  const { household, loading: householdLoading, refetch, createHousehold, joinHousehold } = useHousehold()
 
   const handleCreate = async () => {
     if (!householdName.trim()) return
@@ -112,6 +112,24 @@ export default function Onboarding() {
               <Button className="w-full" onClick={() => navigate('/')}>
                 Continue
               </Button>
+            </CardContent>
+          </>
+        )}
+
+        {mode === 'created' && !household && (
+          <>
+            <CardHeader>
+              <CardTitle>Household created!</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              {householdLoading ? (
+                <p role="status">Loading your household…</p>
+              ) : (
+                <>
+                  <p role="alert">Could not load your household. Please try again.</p>
+                  <Button onClick={() => void refetch()}>Retry</Button>
+                </>
+              )}
             </CardContent>
           </>
         )}
