@@ -31,7 +31,7 @@ export function AppShell({ children, backTo, profile }: Props) {
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-3 rounded-lg px-1 py-0.5 hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <button aria-label="Account menu" className="flex items-center gap-3 rounded-lg px-1 py-0.5 hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {profile?.avatar_url ? (
                   <img
                     src={profile.avatar_url}
