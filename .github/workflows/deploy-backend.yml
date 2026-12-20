@@ -8,9 +8,6 @@ on:
       - '.github/workflows/deploy-backend.yml'
   pull_request:
     branches: [main]
-    paths:
-      - 'backend/**'
-      - '.github/workflows/deploy-backend.yml'
 
 env:
   PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
