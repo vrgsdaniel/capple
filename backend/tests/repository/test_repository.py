@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -305,3 +306,92 @@ class TestStoreRpc:
         client.schema.assert_called_once_with("app")
         client.schema.return_value.rpc.assert_called_once_with("match_recipes", {"p_text": "pasta"})
         rpc_query.range.assert_called_once_with(500, 999)
+
+
+class TestGetHouseholdByUser:
+    async def test_uses_single_joined_query(self, repo):
+        household_row = {"id": FAKE_HOUSEHOLD_ID, "name": "Home", "invite_code": "abc123"}
+        store = MagicMock()
+        store.find_one = AsyncMock(
+            return_value={
+                "role": "owner",
+                "household_id": FAKE_HOUSEHOLD_ID,
+                "households": household_row,
+            }
+        )
+        repo.store = MagicMock(return_value=store)
+
+        result = await repo.get_household_by_user(FAKE_USER_ID)
+
+        assert result == {**household_row, "role": "owner"}
+        repo.store.assert_called_once_with("household_members")
+        store.find_one.assert_awaited_once()
+        criteria = store.find_one.await_args.args[0]
+        assert criteria._select == "role, household_id, households(*)"
+
+    async def test_falls_back_to_households_lookup_when_not_embedded(self, repo):
+        members_store = MagicMock()
+        members_store.find_one = AsyncMock(
+            return_value={"role": "member", "household_id": FAKE_HOUSEHOLD_ID}
+        )
+        households_store = MagicMock()
+        households_store.get_by_id = AsyncMock(
+            return_value={"id": FAKE_HOUSEHOLD_ID, "name": "Home", "invite_code": "abc123"}
+        )
+        repo.store = MagicMock(side_effect=[members_store, households_store])
+
+        result = await repo.get_household_by_user(FAKE_USER_ID)
+
+        assert result == {
+            "id": FAKE_HOUSEHOLD_ID,
+            "name": "Home",
+            "invite_code": "abc123",
+            "role": "member",
+        }
+        households_store.get_by_id.assert_awaited_once_with(FAKE_HOUSEHOLD_ID)
+
+    async def test_returns_none_without_caching_when_not_a_member(self, repo):
+        store = MagicMock()
+        store.find_one = AsyncMock(side_effect=[None, {"role": "owner", "households": {"id": FAKE_HOUSEHOLD_ID}}])
+        repo.store = MagicMock(return_value=store)
+
+        assert await repo.get_household_by_user(FAKE_USER_ID) is None
+        assert await repo.get_household_by_user(FAKE_USER_ID) == {"id": FAKE_HOUSEHOLD_ID, "role": "owner"}
+        assert store.find_one.await_count == 2
+
+    async def test_membership_removal_is_seen_by_another_repository(self, repo):
+        store = MagicMock()
+        store.find_one = AsyncMock(side_effect=[
+            {"role": "member", "households": {"id": FAKE_HOUSEHOLD_ID}},
+            None,
+        ])
+        store.delete_where = AsyncMock(return_value=[{"id": "m-1"}])
+        repo.store = MagicMock(return_value=store)
+        other_repo = Repository(repo.client)
+        other_repo.store = MagicMock(return_value=store)
+
+        assert await repo.get_household_by_user(FAKE_USER_ID) is not None
+        assert await other_repo.remove_user_from_household(FAKE_USER_ID, FAKE_HOUSEHOLD_ID)
+        assert await repo.get_household_by_user(FAKE_USER_ID) is None
+
+    async def test_inflight_old_lookup_does_not_restore_removed_membership(self, repo):
+        started = asyncio.Event()
+        release = asyncio.Event()
+        store = MagicMock()
+
+        async def lookup(_criteria):
+            if not started.is_set():
+                started.set()
+                await release.wait()
+                return {"role": "member", "households": {"id": FAKE_HOUSEHOLD_ID}}
+            return None
+
+        store.find_one = AsyncMock(side_effect=lookup)
+        store.delete_where = AsyncMock(return_value=[{"id": "m-1"}])
+        repo.store = MagicMock(return_value=store)
+        pending = asyncio.create_task(repo.get_household_by_user(FAKE_USER_ID))
+        await started.wait()
+        assert await repo.remove_user_from_household(FAKE_USER_ID, FAKE_HOUSEHOLD_ID)
+        release.set()
+        assert await pending is not None
+        assert await repo.get_household_by_user(FAKE_USER_ID) is None

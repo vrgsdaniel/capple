@@ -1,13 +1,13 @@
-from src.models.user import CurrentUser
-from types import SimpleNamespace
-from unittest.mock import MagicMock
 from json import JSONDecodeError
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.controllers.api.chat import get_chatbot, get_current_user, get_repository, router
+from src.models.user import CurrentUser
 from src.repository.repository import Repository
 
 FAKE_USER = CurrentUser(id="user-111")
@@ -163,3 +163,16 @@ class TestChatApiValidation:
 
         assert resp.status_code == 200
         assert 'event: done\ndata: "[DONE]"' in resp.text
+
+    def test_get_chatbot_reuses_app_state_singleton(self):
+        app = FastAPI()
+        request = SimpleNamespace(app=app)
+        sentinel = object()
+
+        with patch("src.controllers.api.chat.ChatbotFactory.create_chatbot", return_value=sentinel) as mock_create:
+            first = get_chatbot(request)
+            second = get_chatbot(request)
+
+        assert first is sentinel
+        assert second is sentinel
+        mock_create.assert_called_once()

@@ -1,3 +1,4 @@
+import asyncio
 import re
 
 from src.repository.repository import Repository
@@ -59,8 +60,10 @@ class GroceryService:
     async def list_items(self, user_id: str) -> dict:
         household_id = await self._resolve_household(user_id)
         log.info(f"Listing grocery items for household {household_id}")
-        active = await self.db.find_grocery_items(household_id, bought=False)
-        history = await self.db.find_grocery_items(household_id, bought=True, limit=_HISTORY_LIMIT)
+        active, history = await asyncio.gather(
+            self.db.find_grocery_items(household_id, bought=False),
+            self.db.find_grocery_items(household_id, bought=True, limit=_HISTORY_LIMIT),
+        )
         log.info(f"Found {len(active)} active and {len(history)} history items for household {household_id}")
         all_items = active + history
         recipe_ids = list({i["source_recipe_id"] for i in all_items if i.get("source_recipe_id")})

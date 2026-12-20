@@ -15,6 +15,7 @@ class Auth:
             response = await self.client.auth.get_user(self.token)
             if not response.user:
                 raise NotFoundException("No user found for the provided token.")
+
             return response.user
         except NotFoundException:
             log.error("No user found for the provided token.")

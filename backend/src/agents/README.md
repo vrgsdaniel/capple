@@ -4,22 +4,25 @@ This folder contains the LangGraph-based chat orchestration for Capple.
 
 ## Workflow Pattern
 
-- Static flow: `system_prompt_node` runs first.
-- Single tool agent: `planning_agent` runs second and uses all tools.
-- Streaming output: backend still returns streamed chatbot text only.
+- Intent routing: `parse_user_input_node` extracts structured intent and city.
+- Prompt composition: `system_prompt_node` builds the system prompt from routed state.
+- Single tool agent: `planning_agent` runs for every routed intent and has access to all tools.
+- Streaming output: the backend streams the final chatbot response.
 
 ```mermaid
 flowchart TD
-	A[User Message] --> B[System Prompt Node]
-	B --> C[Planning Agent create_agent]
-	C --> D[End]
-	D --> E[LLM Streamed Chat Response]
+	A[User Message] --> B[Parse User Input]
+	B --> C[System Prompt Node]
+	C --> D[Planning Agent create_agent]
+	D --> E[End]
+	E --> F[LLM Streamed Chat Response]
 ```
 
 ## Current Nodes
 
-1. `system_prompt_node`: composes the system prompt.
-2. `planning_agent`: minimal `create_agent` invocation with all tools.
+1. `parse_user_input`: extracts structured intent, city, confidence, and missing requirements.
+2. `system_prompt_node`: composes the system prompt.
+3. `planning_agent`: `create_agent` invocation with all tools.
 
 ## Tools
 

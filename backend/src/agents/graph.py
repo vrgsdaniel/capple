@@ -13,7 +13,7 @@ class GraphContext(BaseModel):
 
 
 def build_graph():
-    """Build a minimal graph: system prompt, then planning agent, then end."""
+    """Build the chat graph: parse input, compose the system prompt, then run the planning agent."""
     from src.agents.nodes.agent import planning_agent_node, PLANNING_AGENT_NODE
     from src.agents.nodes.system_prompt import (
         system_prompt_node,

@@ -16,8 +16,10 @@ class FakeClient:
         self.auth = self
         self._user = user
         self._side_effect = side_effect
+        self.calls = 0
 
     async def get_user(self, _token):
+        self.calls += 1
         if self._side_effect:
             raise self._side_effect
         return SimpleNamespace(user=self._user)
@@ -30,6 +32,19 @@ async def test_get_current_user_returns_user():
     user = await auth.get_current_user()
 
     assert user == fake_user
+
+
+async def test_get_current_user_revalidates_deleted_user(monkeypatch):
+    monkeypatch.setattr(auth_module, "AuthApiError", FakeAuthApiError)
+    client = FakeClient(user=SimpleNamespace(id="user-1"))
+    auth = Auth(client, "token")
+
+    assert (await auth.get_current_user()).id == "user-1"
+    client._side_effect = FakeAuthApiError("user deleted")
+
+    with pytest.raises(NotFoundException, match="Invalid token"):
+        await auth.get_current_user()
+    assert client.calls == 2
 
 
 async def test_get_current_user_raises_not_found_when_user_missing():

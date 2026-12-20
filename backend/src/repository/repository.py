@@ -59,12 +59,23 @@ class Repository:
         return await self.store("households").find_one(Criteria().eq("invite_code", invite_code))
 
     async def get_household_by_user(self, user_id: str) -> dict | None:
-        membership = await self.store("household_members").find_one(Criteria().eq("user_id", user_id))
+        membership = await self.store("household_members").find_one(
+            Criteria().eq("user_id", user_id).select("role, household_id, households(*)")
+        )
         if not membership:
             return None
-        household = await self.store("households").get_by_id(membership["household_id"])
-        if not household:
-            return None
+
+        household = membership.get("households")
+        if isinstance(household, list):
+            household = household[0] if household else None
+        if not isinstance(household, dict):
+            household_id = membership.get("household_id")
+            if not household_id:
+                return None
+            household = await self.store("households").get_by_id(household_id)
+            if not household:
+                return None
+
         return {**household, "role": membership["role"]}
 
     async def add_member_to_household(self, household_id: str, user_id: str, role: str = "member") -> dict:

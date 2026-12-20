@@ -132,3 +132,35 @@ class TestStreamResponse:
         with pytest.raises(JSONDecodeError):
             async for _ in service.stream_response("new", []):
                 pass
+
+    async def test_repeated_user_message_does_not_reuse_old_assistant_reply(self, mock_db):
+        fake_chatbot = FakeChatbot(chunks=["new reply"])
+        service = ChatService("user-111", "hh-001", mock_db, fake_chatbot, FakeGraph())
+
+        result = [
+            chunk
+            async for chunk in service.stream_response(
+                "hello", [{"role": "user", "content": "hello"}, {"role": "assistant", "content": "old reply"}]
+            )
+        ]
+
+        assert result == ["new reply"]
+
+    async def test_prefers_async_astream_when_chatbot_supports_it(self, mock_db):
+        class AsyncFakeChatbot:
+            def __init__(self):
+                self.astream_calls = 0
+
+            async def astream(self, _messages):
+                self.astream_calls += 1
+                yield SimpleNamespace(content="async ")
+                yield SimpleNamespace(content="chunk")
+
+        fake_chatbot = AsyncFakeChatbot()
+        fake_graph = FakeGraph(prepared_state={"system_prompt": "prep prompt"})
+        service = ChatService("user-111", "hh-001", mock_db, fake_chatbot, fake_graph)
+
+        result = [chunk async for chunk in service.stream_response("hi", [])]
+
+        assert result == ["async ", "chunk"]
+        assert fake_chatbot.astream_calls == 1
