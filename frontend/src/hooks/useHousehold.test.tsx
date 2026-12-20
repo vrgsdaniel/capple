@@ -25,6 +25,7 @@ describe('useHousehold', () => {
     const value: HouseholdContextValue = {
       household,
       loading: false,
+      error: false,
       refetch: jest.fn(async () => undefined),
       createHousehold: jest.fn(async () => undefined),
       joinHousehold: jest.fn(async () => undefined),

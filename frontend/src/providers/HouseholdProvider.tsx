@@ -6,25 +6,33 @@ import { HouseholdContext, HouseholdConflictError, type Household } from '@/hook
 export function HouseholdProvider({ children }: { children: React.ReactNode }) {
   const [household, setHousehold] = useState<Household | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     api.get('/api/households/me')
       .then(res => { if (!cancelled) setHousehold(res.data) })
       .catch((err: unknown) => {
-        if (!cancelled && axios.isAxiosError(err) && err.response?.status === 404) setHousehold(null)
+        if (!cancelled) {
+          if (axios.isAxiosError(err) && err.response?.status === 404) setHousehold(null)
+          else setError(true)
+        }
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [])
 
   const fetchHousehold = async () => {
+    setLoading(true)
+    setError(false)
     try {
       const res = await api.get('/api/households/me')
       setHousehold(res.data)
     } catch (err: unknown) {
       if (axios.isAxiosError(err) && err.response?.status === 404) {
         setHousehold(null)
+      } else {
+        setError(true)
       }
     } finally {
       setLoading(false)
@@ -66,7 +74,7 @@ export function HouseholdProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <HouseholdContext value={{ household, loading, refetch: fetchHousehold, createHousehold, joinHousehold, leaveHousehold, deleteHousehold }}>
+    <HouseholdContext value={{ household, loading, error, refetch: fetchHousehold, createHousehold, joinHousehold, leaveHousehold, deleteHousehold }}>
       {children}
     </HouseholdContext>
   )

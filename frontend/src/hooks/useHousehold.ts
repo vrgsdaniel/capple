@@ -17,6 +17,7 @@ export interface Household {
 export interface HouseholdContextValue {
   household: Household | null
   loading: boolean
+  error: boolean
   refetch: () => Promise<void>
   createHousehold: (name: string) => Promise<void>
   joinHousehold: (inviteCode: string) => Promise<void>
