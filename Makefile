@@ -91,7 +91,12 @@ be-test:
 fe-test:
 	cd frontend && npm run test -- --runInBand
 
-# Run: make db-push
-.PHONY: db-push
-db-push:
+# Run: make db-push-local
+.PHONY: db-push-local
+db-push-local:
 	cd infra && supabase db push
+
+# Run: make db-push-remote
+.PHONY: db-push-remote
+db-push-remote:
+	cd infra && supabase db push --remote
