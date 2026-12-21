@@ -137,10 +137,10 @@ Migrations live in `infra/supabase/migrations/` and follow this naming scheme:
 
 `YYYYMMDDHHmmss_<identifier>.sql`
 
-Link Supabase project once:
+For remote pushes, link the intended Supabase project once from `infra`:
 
 ```bash
-cd infra && supabase link --project-ref $SUPABASE_PROJECT
+(cd infra && supabase link --project-ref "$SUPABASE_PROJECT")
 ```
 
 Create migration:
@@ -149,11 +149,21 @@ Create migration:
 make migration name=<identifier>
 ```
 
-Apply pending migrations:
+Apply pending migrations to the running local Supabase stack (the CLI's default target):
 
 ```bash
-make db-push
+make db-push-local
 ```
+
+To apply them to the linked remote project instead, verify the project before
+running:
+
+```bash
+make db-push-remote
+```
+
+The migration workflow applies pending migrations to the linked remote project
+when changes reach `main`.
 
 ## Testing and Linting
 
