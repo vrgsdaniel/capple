@@ -139,15 +139,15 @@ export const DEFAULT_RECIPE_SEARCH_SPEC: RecipeSearchSpec = {
 export function useRecipes(searchSpec: RecipeSearchSpec = DEFAULT_RECIPE_SEARCH_SPEC) {
   const [recipes, setRecipes] = useState<Recipe[]>([])
   const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(true)
+  const [settledQuery, setSettledQuery] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const fetchedDetails = useRef(new Set<string>())
   const queryString = useMemo(() => toApiParams(searchSpec).toString(), [searchSpec])
+  const loading = settledQuery !== queryString
 
   useEffect(() => {
     const controller = new AbortController()
     const timeout = window.setTimeout(() => {
-      setLoading(true)
       setError(null)
       api
         .get<{ items: ApiListItem[]; total: number }>('/api/recipes', {
@@ -155,6 +155,7 @@ export function useRecipes(searchSpec: RecipeSearchSpec = DEFAULT_RECIPE_SEARCH_
           signal: controller.signal,
         })
         .then(res => {
+          if (controller.signal.aborted) return
           fetchedDetails.current.clear()
           setRecipes(res.data.items.map(fromListItem))
           setTotal(res.data.total)
@@ -163,7 +164,7 @@ export function useRecipes(searchSpec: RecipeSearchSpec = DEFAULT_RECIPE_SEARCH_
           if (!controller.signal.aborted) setError('Failed to load recipes')
         })
         .finally(() => {
-          if (!controller.signal.aborted) setLoading(false)
+          if (!controller.signal.aborted) setSettledQuery(queryString)
         })
     }, 250)
 
@@ -213,5 +214,5 @@ export function useRecipes(searchSpec: RecipeSearchSpec = DEFAULT_RECIPE_SEARCH_
     updateRecipe(id, { myRating: res.data.user_rating ?? 0, rating: res.data.rating ?? 0 })
   }
 
-  return { recipes, total, loading, error, updateRecipe, ensureDetails, toggleLike, toggleCooked, rateRecipe }
+  return { recipes, total, loading, error: loading ? null : error, updateRecipe, ensureDetails, toggleLike, toggleCooked, rateRecipe }
 }

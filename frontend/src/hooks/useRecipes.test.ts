@@ -117,6 +117,31 @@ describe('useRecipes', () => {
     expect(config.params.toString()).toContain('search=soup')
   })
 
+  it('marks previous results as updating immediately and ignores an aborted response', async () => {
+    mockList()
+    const { result, rerender } = renderHook(({ text }) => useRecipes({
+      ...DEFAULT_RECIPE_SEARCH_SPEC, text,
+    }), { initialProps: { text: '' } })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    const { promise: oldResponse, resolve: resolveOld } = (
+      Promise as PromiseConstructor & {
+        withResolvers: () => { promise: Promise<unknown>; resolve: (value: unknown) => void }
+      }
+    ).withResolvers()
+    mockedApi.get.mockReturnValueOnce(oldResponse)
+    rerender({ text: 'pas' })
+    expect(result.current.loading).toBe(true)
+    expect(result.current.recipes[0].title).toBe('Pasta')
+    await waitFor(() => expect(mockedApi.get).toHaveBeenCalledTimes(2))
+
+    mockList([makeListItem({ id: 'new', name: 'Pasta salad' })])
+    rerender({ text: 'pasta' })
+    await waitFor(() => expect(result.current.recipes[0].title).toBe('Pasta salad'))
+    await act(async () => resolveOld({ data: { items: [makeListItem({ name: 'Old' })], total: 1 } }))
+    expect(result.current.recipes[0].title).toBe('Pasta salad')
+  })
+
   it('maps liked/cooked/user_rating from list item', async () => {
     mockList([makeListItem({ liked: true, cooked: true, user_rating: 3 })])
     const { result } = renderHook(() => useRecipes())
