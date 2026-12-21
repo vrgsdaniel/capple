@@ -66,7 +66,26 @@ function SortDropdown({ value, onChange, relevanceLabel }: SortDropdownProps) {
 
 export default function MealsTab() {
   const [urlParams, setUrlParams] = useSearchParams()
-  const search = urlParams.get('q') ?? ''
+  const urlSearch = urlParams.get('q') ?? ''
+  const [search, setSearch] = useState(urlSearch)
+  const [previousUrlSearch, setPreviousUrlSearch] = useState(urlSearch)
+  if (previousUrlSearch !== urlSearch) {
+    setPreviousUrlSearch(urlSearch)
+    setSearch(urlSearch)
+  }
+  useEffect(() => {
+    if (search === urlSearch) return
+    const timeout = window.setTimeout(() => {
+      setUrlParams(current => {
+        const next = new URLSearchParams(current)
+        if (search) next.set('q', search)
+        else next.delete('q')
+        next.delete('page')
+        return next
+      }, { replace: true })
+    }, 250)
+    return () => window.clearTimeout(timeout)
+  }, [search, urlSearch, setUrlParams])
   const mealFilters = urlParams
     .getAll('meal')
     .filter((value): value is RecipeSearchSpec['mealTypes'][number] =>
@@ -138,25 +157,13 @@ export default function MealsTab() {
     || cooked
   )
 
-  if (loading && recipes.length === 0) {
-    return (
-      <div className="meals-tab">
-        <div className="meals-empty" style={{ border: 'none' }}>
-          <div className="meals-empty-title">Loading recipes…</div>
-        </div>
-      </div>
-    )
-  }
-
-  if (error && recipes.length === 0) {
-    return (
-      <div className="meals-tab">
-        <div className="meals-empty" role="alert">
-          <div className="meals-empty-title">Could not load recipes</div>
-          <div>{error}</div>
-        </div>
-      </div>
-    )
+  function clearSearchAndFilters() {
+    setSearch('')
+    updateSearchParams(next => {
+      for (const key of ['q', 'meal', 'label', 'ingredient', 'maxTime', 'liked', 'cooked']) {
+        next.delete(key)
+      }
+    })
   }
 
   return (
@@ -174,17 +181,13 @@ export default function MealsTab() {
               type="text"
               placeholder="Search recipes — title, tag, anything…"
               value={search}
-              onChange={event => updateSearchParams(next => {
-                const value = event.target.value
-                if (value) next.set('q', value)
-                else next.delete('q')
-              })}
+              onChange={event => setSearch(event.target.value)}
             />
             {search && (
               <button
                 type="button"
                 className="meals-search-clear"
-                onClick={() => updateSearchParams(next => next.delete('q'))}
+                onClick={() => setSearch('')}
                 aria-label="Clear search"
               >
                 <X size={14} strokeWidth={1.75} />
@@ -290,29 +293,42 @@ export default function MealsTab() {
         </div>
       </div>
 
-      {error && (
+      {error && recipes.length > 0 && (
         <p className="mb-3 text-sm text-destructive" role="alert">
           {error}. Showing previous results.
         </p>
       )}
 
-      {/* Section head */}
-      <div className="meals-section-head">
-        <span className="meals-micro">
-          {hasFilters || search ? 'Results' : 'All recipes'}
-        </span>
-        <span className="meals-results-count">
-          {total} {total === 1 ? 'recipe' : 'recipes'}
-        </span>
-      </div>
+      {loading && (
+        <p className="meals-results-count" role="status">
+          {recipes.length ? 'Updating recipes… Showing previous results.' : 'Loading recipes…'}
+        </p>
+      )}
+      {error && recipes.length === 0 && (
+        <div className="meals-empty" role="alert">
+          <div className="meals-empty-title">Could not load recipes</div>
+          <div>{error}</div>
+        </div>
+      )}
+      {!loading && !error && (
+        <div className="meals-section-head">
+          <span className="meals-micro">{hasFilters || search ? 'Results' : 'All recipes'}</span>
+          <span className="meals-results-count">{total} {total === 1 ? 'recipe' : 'recipes'}</span>
+        </div>
+      )}
 
       {/* Content */}
-      {recipes.length === 0 ? (
+      {!loading && !error && recipes.length === 0 ? (
         <div className="meals-empty">
           <div className="meals-empty-title">No recipes match</div>
           <div>Try clearing some filters or a different search.</div>
+          {(search || hasFilters) && (
+            <button type="button" className="meals-btn" onClick={clearSearchAndFilters}>
+              Clear search and filters
+            </button>
+          )}
         </div>
-      ) : (
+      ) : recipes.length > 0 ? (
         <div className="meals-recipe-grid">
           {recipes.map(r => (
             <RecipeCard
@@ -323,10 +339,10 @@ export default function MealsTab() {
             />
           ))}
         </div>
-      )}
+      ) : null}
 
       {/* Pagination */}
-      {total > limit && (
+      {!loading && !error && total > limit && (
         <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', marginTop: '20px', marginBottom: '20px' }}>
           <button
             type="button"

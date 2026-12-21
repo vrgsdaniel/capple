@@ -51,7 +51,7 @@ const recipe: Recipe = {
 
 function LocationProbe() {
   const location = useLocation()
-  return <output data-testid="location">{location.search}</output>
+  return <div data-testid="location">{location.search}</div>
 }
 
 function renderMeals(initialEntry = '/meals') {
@@ -132,6 +132,44 @@ describe('MealsTab search state', () => {
       expect(location).toContain('cooked=true')
       expect(location).not.toContain('page=')
     })
+  })
+
+  it('keeps the search focused and accepts typing while results are loading', () => {
+    mockedUseRecipes.mockReturnValue(recipesHookResult({ recipes: [], total: 0, loading: true }))
+    renderMeals()
+
+    const input = screen.getByPlaceholderText('Search recipes — title, tag, anything…')
+    input.focus()
+    for (const value of ['p', 'pa', 'pas', 'past', 'pasta']) {
+      fireEvent.change(input, { target: { value } })
+    }
+
+    expect(input).toHaveValue('pasta')
+    expect(input).toHaveFocus()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading recipes')
+    expect(screen.queryByText('No recipes match')).not.toBeInTheDocument()
+  })
+
+  it('marks previous results as updating instead of showing their count as current', () => {
+    mockedUseRecipes.mockReturnValue(recipesHookResult({ loading: true }))
+    renderMeals('/meals?q=pasta')
+
+    expect(screen.getByRole('status')).toHaveTextContent('Showing previous results')
+    expect(screen.getByText(recipe.title)).toBeInTheDocument()
+    expect(screen.queryByText('50 recipes')).not.toBeInTheDocument()
+  })
+
+  it('clears the query and all filters from the empty state', async () => {
+    mockedUseRecipes.mockReturnValue(recipesHookResult({ recipes: [], total: 0 }))
+    renderMeals('/meals?q=pasta&meal=dinner&maxTime=15&liked=true&label=quick&page=2')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search and filters' }))
+
+    expect(screen.getByPlaceholderText('Search recipes — title, tag, anything…')).toHaveValue('')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^$/))
+    expect(mockedUseRecipes).toHaveBeenLastCalledWith(expect.objectContaining({
+      text: '', mealTypes: [], labels: [], maxTotalMinutes: null, liked: null, page: 1,
+    }))
   })
 
   it('removes difficulty and exposes only real personal filters', () => {
