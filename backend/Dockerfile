@@ -1,5 +1,5 @@
 # ── Stage 1: build ────────────────────────────────────────────────────────────
-FROM python:3.13-slim AS builder
+FROM python:3.15-slim AS builder
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
@@ -18,7 +18,7 @@ RUN .venv/bin/ruff check .
 RUN .venv/bin/pytest
 
 # ── Stage 3: final ────────────────────────────────────────────────────────────
-FROM python:3.13-slim AS final
+FROM python:3.15-slim AS final
 
 RUN adduser --disabled-password --gecos "" appuser
 
